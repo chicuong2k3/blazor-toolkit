@@ -1,0 +1,10 @@
+# .NET file-based apps build cache
+bin/
+obj/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

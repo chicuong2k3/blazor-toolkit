@@ -1,0 +1,24 @@
+{
+  "name": "blazor-toolkit",
+  "version": "0.1.0",
+  "description": "A Claude Code plugin bundling skills for Blazor development — currently ships a WebAssembly SIMD compatibility skill, with room for more.",
+  "author": {
+    "name": "Cuong Nguyen",
+    "email": "nguyenchicuongk21@gmail.com",
+    "url": "https://github.com/chicuong2k3"
+  },
+  "homepage": "https://github.com/chicuong2k3/blazor-toolkit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chicuong2k3/blazor-toolkit.git"
+  },
+  "license": "MIT",
+  "keywords": [
+    "blazor",
+    "webassembly",
+    "wasm",
+    "simd",
+    "dotnet",
+    "toolkit"
+  ]
+}
