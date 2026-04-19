@@ -22,6 +22,7 @@ BrowserStack, Sauce Labs, or LambdaTest cover the first three cheaply. For open 
 - **Skipping jiterpreter in the compat build** — leads to `MONO_WASM: get_Cache:0 code generation failed: CompileError: at offset N: bad type U` followed by `Disabling jiterpreter after 2 failures`. Set `<BlazorWebAssemblyJiterpreter>false</BlazorWebAssemblyJiterpreter>` in `ReleaseCompat`.
 - **Forgetting to rebuild both configurations when assets change** — stale `_frameworkCompat/` will 404 on integrity checks because hashes drift. Always run the full publish script.
 - **Subpath hosting** — set `const base = '/your-subpath/';` in the service worker and ensure `<base href="...">` in `index.html` matches.
+- **NETSDK1147 in CI** — `ReleaseCompat` relinks the native runtime whenever SIMD/EH defaults change, which requires the `wasm-tools` workload. Install it in CI after `actions/setup-dotnet` with `dotnet workload install wasm-tools`. Cache `~/.dotnet/sdk-manifests` and `~/.dotnet/packs` across runs to shave ~1–2 min off publish time. Local machines usually already have the workload from prior Blazor work, which is why the failure only surfaces in CI.
 
 ## Diagnostic query-string flags
 

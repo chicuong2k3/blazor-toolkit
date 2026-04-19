@@ -163,6 +163,30 @@ app.UseStaticFiles(new StaticFileOptions
 
 Standalone Blazor WASM hosted on static hosts (GitHub Pages, S3, Nginx, etc.) may need an equivalent MIME mapping for `.dat`.
 
+### Step 3.5 — CI: install `wasm-tools` workload
+
+Publishing `ReleaseCompat` **forces emscripten to relink the native runtime** (the compat build no longer matches the prebuilt SIMD runtime pack shipped with .NET). This requires the `wasm-tools` workload.
+
+- Local dev machines usually already have it from prior Blazor work — the build "just works" there.
+- **GitHub-hosted runners (`ubuntu-latest`, `windows-latest`, `macos-latest`) do NOT have it pre-installed.** Publishing fails with:
+
+  ```
+  error NETSDK1147: To build this project, the following workloads must be installed: wasm-tools
+  ```
+
+Add this step to the CI workflow **immediately after `actions/setup-dotnet`** and **before any `dotnet publish`**:
+
+```yaml
+- name: Install wasm-tools workload
+  run: dotnet workload install wasm-tools
+```
+
+> You only need this when building `ReleaseCompat`. The default `Release` build uses the prebuilt runtime pack and does not trigger relinking. A CI matrix that only builds `Release` can skip it.
+
+If CI publish exits with `NETSDK1147`, the missing workload — not the csproj or host-HTML config — is the root cause.
+
+Optional: cache `~/.dotnet/sdk-manifests` and `~/.dotnet/packs` via `actions/cache` to shave ~1–2 min off subsequent runs.
+
 ### Step 4 — publish script
 
 Build twice, merge outputs.
