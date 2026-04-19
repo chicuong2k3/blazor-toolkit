@@ -1,7 +1,7 @@
 {
   "name": "blazor-toolkit",
   "version": "0.1.0",
-  "description": "A Claude Code plugin bundling skills for Blazor development — currently ships a WebAssembly SIMD compatibility skill, with room for more.",
+  "description": "A Claude Code plugin bundling skills for Blazor development — currently ships a WebAssembly SIMD compatibility skill and a mobile boot debugging skill, with room for more.",
   "author": {
     "name": "Cuong Nguyen",
     "email": "nguyenchicuongk21@gmail.com",
@@ -19,6 +19,9 @@
     "wasm",
     "simd",
     "dotnet",
-    "toolkit"
+    "toolkit",
+    "eruda",
+    "mobile",
+    "debugging"
   ]
 }

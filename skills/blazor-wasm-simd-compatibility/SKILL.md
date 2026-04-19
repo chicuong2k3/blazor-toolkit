@@ -1,5 +1,5 @@
 ---
-name: blazor-wasm-simd-compatibility-skill
+name: blazor-wasm-simd-compatibility
 description: Detect WebAssembly SIMD, exception-handling, and jiterpreter support at runtime in Blazor WASM (.NET 8+) and transparently fall back to a compatibility build on unsupported browsers or CPUs.
 compatibility: dotnet>=8.0 (app), dotnet>=10.0 (verifier script), wasm-feature-detect>=1.5.1
 ---
@@ -78,60 +78,75 @@ Leave the default (SIMD-enabled) behavior intact for `Release`.
 Edit `wwwroot/index.html` (Blazor WebAssembly Standalone) or `App.razor`/`_Host.cshtml` for a Blazor Web App. Replace the Blazor bootstrap script block so it does not autostart:
 
 ```html
-<!-- autostart=false so we can detect support and choose the build folder -->
-<!-- use _framework/blazor.web.js for Blazor Web App, _framework/blazor.webassembly.js for Standalone -->
-<script src="_framework/blazor.webassembly.js" autostart="false"></script>
+<!-- autostart=false so we can detect support and choose the build folder.
+     On .NET 9+, the #[.{fingerprint}] placeholder is substituted at publish time.
+     For .NET 8, use literal "_framework/blazor.webassembly.js" and rely on meta
+     cache-control to bust stale shells. -->
+<script src="_framework/blazor.webassembly#[.{fingerprint}].js"
+        autostart="false"
+        onerror="window.__blazorLoaderFailed=true;console.error('[boot] Blazor loader script failed to load');"></script>
 
-<!-- wasm-feature-detect from GoogleChromeLabs; host it locally -->
-<!-- https://github.com/GoogleChromeLabs/wasm-feature-detect -->
-<script webworker-enabled src="wasm-feature-detect.1.5.1.js"></script>
+<!-- wasm-feature-detect from GoogleChromeLabs; host it locally.
+     https://github.com/GoogleChromeLabs/wasm-feature-detect -->
+<script src="wasm-feature-detect.1.5.1.js"
+        onerror="window.__featureDetectFailed=true;console.error('[boot] wasm-feature-detect failed to load');"></script>
 
-<script webworker-enabled>
+<script>
   // Blazor WASM startup references BigInt64Array/BigUint64Array symbols before actually using them.
   // Stub them so detection runs on very old engines without crashing.
   if (!globalThis.BigInt64Array) globalThis.BigInt64Array = function () { };
   if (!globalThis.BigUint64Array) globalThis.BigUint64Array = function () { };
 
   (async () => {
-    const url = new URL(location.href);
-    const verboseStart = url.searchParams.get('verboseStart') === '1';
-    const forceCompatMode = url.searchParams.get('forceCompatMode') === '1';
+    try {
+      const url = new URL(location.href);
+      const verboseStart = url.searchParams.get('verboseStart') === '1';
+      let forceCompatMode = url.searchParams.get('forceCompatMode') === '1';
 
-    const supportsSimd = await wasmFeatureDetect.simd();
-    const supportsExceptions = await wasmFeatureDetect.exceptions();
-    let useCompatMode = !supportsSimd || !supportsExceptions;
-    if (forceCompatMode) useCompatMode = true;
-
-    if (verboseStart) {
-      console.log('supportsSimd', supportsSimd);
-      console.log('supportsExceptions', supportsExceptions);
-      console.log('useCompatMode', useCompatMode);
-    }
-
-    const getRuntimeType = () => {
-      for (const s of document.scripts) {
-        if (s.src.indexOf('_framework/blazor.web.js') !== -1) return 'united';
-        if (s.src.indexOf('_framework/blazor.webassembly.js') !== -1) return 'wasm';
+      // Safe default: if feature-detect failed to load (CSP / offline / CDN down),
+      // assume the worst and use the compat build rather than crashing.
+      if (typeof wasmFeatureDetect === 'undefined' || window.__featureDetectFailed) {
+        if (verboseStart) console.warn('[boot] wasm-feature-detect unavailable — falling back to compat build');
+        forceCompatMode = true;
       }
-      return '';
-    };
 
-    const webAssemblyConfig = {
-      loadBootResource: (type, name, defaultUri, integrity) => {
-        if (verboseStart) console.log(`Loading: '${type}', '${name}', '${defaultUri}'`);
-        if (useCompatMode) return defaultUri.replace('_framework/', '_frameworkCompat/');
-      },
-    };
+      const supportsSimd = forceCompatMode ? false : await wasmFeatureDetect.simd();
+      const supportsExceptions = forceCompatMode ? false : await wasmFeatureDetect.exceptions();
+      const useCompatMode = !supportsSimd || !supportsExceptions || forceCompatMode;
 
-    const runtimeType = getRuntimeType();
-    if (runtimeType === 'wasm') {
-      Blazor.start(webAssemblyConfig);
-    } else if (runtimeType === 'united') {
-      Blazor.start({ webAssembly: webAssemblyConfig });
-    } else {
-      // Works for both runtimes without detection
-      webAssemblyConfig.webAssembly = webAssemblyConfig;
-      Blazor.start(webAssemblyConfig);
+      if (verboseStart) {
+        console.log('[boot] supportsSimd', supportsSimd);
+        console.log('[boot] supportsExceptions', supportsExceptions);
+        console.log('[boot] useCompatMode', useCompatMode);
+        console.log('[boot] userAgent', navigator.userAgent);
+      }
+
+      const webAssemblyConfig = {
+        loadBootResource: (type, name, defaultUri, integrity) => {
+          if (verboseStart) console.log('[boot] load', type, name, defaultUri);
+          if (useCompatMode) return defaultUri.replace('_framework/', '_frameworkCompat/');
+        },
+      };
+
+      // Pick the right Blazor.start shape based on which loader script is present.
+      const getRuntimeType = () => {
+        for (const s of document.scripts) {
+          if (s.src.indexOf('_framework/blazor.web') !== -1) return 'united';
+          if (s.src.indexOf('_framework/blazor.webassembly') !== -1) return 'wasm';
+        }
+        return '';
+      };
+
+      const runtimeType = getRuntimeType();
+      if (runtimeType === 'united') {
+        Blazor.start({ webAssembly: webAssemblyConfig });
+      } else {
+        Blazor.start(webAssemblyConfig);
+      }
+    } catch (err) {
+      // Surface startup failures — on mobile without DevTools, the user would otherwise see a blank page.
+      // See the blazor-wasm-mobile-boot-debugging skill for a full visible-error UI + Eruda integration.
+      console.error('[boot] Startup failed:', err);
     }
   })();
 </script>
@@ -140,10 +155,12 @@ Edit `wwwroot/index.html` (Blazor WebAssembly Standalone) or `App.razor`/`_Host.
 Key points:
 
 - `autostart="false"` is required — otherwise Blazor boots before detection runs.
+- `#[.{fingerprint}]` is the .NET 9+ content-hash placeholder. On .NET 8, use the literal filename and pair with `<meta http-equiv="Cache-Control" content="no-cache">` so stale HTML shells don't request vanished assets.
 - The `BigInt64Array` / `BigUint64Array` stubs exist **only** so the detection path does not die on ancient engines. They are never actually called at runtime.
 - `loadBootResource` returning `undefined` means "use the default URI" — so modern browsers hit `_framework/` untouched.
+- `onerror` on the loader `<script>` tags is cheap insurance — without it, a 404 or CSP block silently produces `ReferenceError: Can't find variable: Blazor` later.
 - `?forceCompatMode=1` and `?verboseStart=1` are useful debugging query-string flags.
-- The `webworker-enabled` attribute is only needed when using `SpawnDev.BlazorJS.WebWorkers`; safe to omit otherwise.
+- The `try/catch` wrapper is the minimum for surfacing errors. For mobile users with no DevTools, combine this skill with [`blazor-wasm-mobile-boot-debugging`](../blazor-wasm-mobile-boot-debugging/SKILL.md) to get a visible error UI, `waitForBlazor` polling, and on-demand Eruda.
 
 ### Step 3 — ASP.NET Core hosted: allow `.dat` files
 
